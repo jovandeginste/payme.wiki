@@ -1,0 +1,463 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>payment: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/jovandeginste/payme/payment/output.go (90.9%)</option>
+				
+				<option value="file1">github.com/jovandeginste/payme/payment/payment.go (100.0%)</option>
+				
+				<option value="file2">github.com/jovandeginste/payme/payment/validate.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package payment
+
+import (
+        "bytes"
+        "image/png"
+        "strings"
+
+        "github.com/boombuler/barcode"
+        "github.com/boombuler/barcode/qr"
+        "github.com/mdp/qrterminal/v3"
+)
+
+// ToString returns the content of the QR code as string
+// Use this to then generate the QR code in the form you need
+func (p *Payment) ToString() (string, error) <span class="cov8" title="1">{
+        if err := p.IsValid(); err != nil </span><span class="cov8" title="1">{
+                return "", err
+        }</span>
+
+        <span class="cov8" title="1">fields := []string{
+                p.ServiceTag,
+                p.VersionString(),
+                p.CharacterSetString(),
+                p.IdentificationCode,
+                p.BICBeneficiaryString(),
+                p.NameBeneficiary,
+                p.IBANBeneficiaryString(),
+                p.EuroAmountString(),
+                p.PurposeString(),
+                p.RemittanceStructured(),
+                p.RemittanceText(),
+                p.B2OInformation,
+        }
+
+        return strings.Join(fields, "\n"), nil</span>
+}
+
+// ToQRBytes returns an ASCII representation of the QR code
+// You can print this to the console, save to a file, etc.
+func (p *Payment) ToQRBytes() ([]byte, error) <span class="cov8" title="1">{
+        var result bytes.Buffer
+
+        t, err := p.ToString()
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">qrterminal.GenerateHalfBlock(t, qrterminal.M, &amp;result)
+
+        return result.Bytes(), nil</span>
+}
+
+// ToQRPNG returns an PNG representation of the QR code
+// You should save this to a file, or pass it to an image processing library
+func (p *Payment) ToQRPNG(qrSize int) ([]byte, error) <span class="cov8" title="1">{
+        t, err := p.ToString()
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        // Create the barcode
+        <span class="cov8" title="1">qrCode, err := qr.Encode(t, qr.M, qr.Auto)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        // Scale the barcode to qrSize x qrSize pixels
+        <span class="cov8" title="1">qrCode, err = barcode.Scale(qrCode, qrSize, qrSize)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">var b bytes.Buffer
+
+        // encode the barcode as png
+        err = png.Encode(&amp;b, qrCode)
+
+        return b.Bytes(), err</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package payment
+
+import (
+        "fmt"
+        "strconv"
+        "strings"
+
+        "github.com/almerlucke/go-iban/iban"
+)
+
+// See: https://www.europeanpaymentscouncil.eu/document-library/guidance-documents/quick-response-code-guidelines-enable-data-capture-initiation
+
+// Payment encapsulates all fields needed to generate the QR code
+type Payment struct {
+        // ServiceTag should always be BCD
+        ServiceTag string
+        // Version should be v1 or v2
+        Version int
+        /*
+                1: UTF-8 5: ISO 8859-5
+                2: ISO 8859-1 6: ISO 8859-7
+                3: ISO 8859-2 7: ISO 8859-10
+                4: ISO 8859-4 8: ISO 8859-15
+        */
+        CharacterSet int
+        // IdentificationCode should always be SCT (SEPA Credit Transfer)
+        IdentificationCode string
+        // AT-23 BIC of the Beneficiary Bank [optional in Version 2]
+        // The BIC will continue to be mandatory for SEPA payment transactions involving non-EEA countries.
+        BICBeneficiary string
+        // AT-21 Name of the Beneficiary
+        NameBeneficiary string
+        // AT-20 Account number of the Beneficiary
+        // Only IBAN is allowed.
+        IBANBeneficiary string
+        // AT-04 Amount of the Credit Transfer in Euro [optional]
+        // Amount must be 0.01 or more and 999999999.99 or less
+        EuroAmount float64
+        // AT-44 Purpose of the Credit Transfer [optional]
+        Purpose string
+        // AT-05 Remittance Information (Structured) [optional]
+        // Creditor Reference (ISO 11649 RFCreditor Reference may be used
+        // *or*
+        // AT-05 Remittance Information (Unstructured) [optional]
+        Remittance string
+        // Beneficiary to originator information [optional]
+        B2OInformation string
+
+        // Defines whether the Remittance Information is Structured or Unstructured
+        RemittanceIsStructured bool
+}
+
+// NewStructured returns a default Payment with the Structured flag enabled
+func NewStructured() *Payment <span class="cov8" title="1">{
+        p := New()
+
+        p.RemittanceIsStructured = true
+
+        return p
+}</span>
+
+// New returns a new Payment struct with default values for version 2
+func New() *Payment <span class="cov8" title="1">{
+        return &amp;Payment{
+                ServiceTag:             "BCD",
+                Version:                2,
+                CharacterSet:           2,
+                IdentificationCode:     "SCT",
+                RemittanceIsStructured: false,
+        }
+}</span>
+
+// IBANBeneficiaryString returns the IBAN of the beneficiary in a standardized form
+func (p *Payment) IBANBeneficiaryString() string <span class="cov8" title="1">{
+        i, err := p.IBAN()
+        if err != nil </span><span class="cov8" title="1">{
+                return ""
+        }</span>
+
+        <span class="cov8" title="1">return i.PrintCode</span>
+}
+
+// IBAN returns the parsed IBAN of the beneficiary
+func (p *Payment) IBAN() (*iban.IBAN, error) <span class="cov8" title="1">{
+        return iban.NewIBAN(p.IBANBeneficiary)
+}</span>
+
+// PurposeString returns the parsed purpose
+func (p *Payment) PurposeString() string <span class="cov8" title="1">{
+        return strings.ReplaceAll(p.Purpose, " ", "")
+}</span>
+
+// VersionString returns the version converted to a 3-digit number with leading zeros
+func (p *Payment) VersionString() string <span class="cov8" title="1">{
+        return fmt.Sprintf("%03d", p.Version)
+}</span>
+
+// CharacterSetString returns the character set converted to string
+func (p *Payment) CharacterSetString() string <span class="cov8" title="1">{
+        return strconv.Itoa(p.CharacterSet)
+}</span>
+
+// EuroAmountString returns the set amount in financial format (eg. EUR12.34)
+// or an empty string if the amount is 0
+func (p *Payment) EuroAmountString() string <span class="cov8" title="1">{
+        return fmt.Sprintf("EUR%.2f", p.EuroAmount)
+}</span>
+
+// RemittanceStructured returns the value for the structured remittance line
+func (p *Payment) RemittanceStructured() string <span class="cov8" title="1">{
+        return p.RemittanceString(true)
+}</span>
+
+// RemittanceText returns the value for the unstructured (freeform) remittance line
+func (p *Payment) RemittanceText() string <span class="cov8" title="1">{
+        return p.RemittanceString(false)
+}</span>
+
+// RemittanceString returns the value for the remittance field, independing on being structured
+func (p *Payment) RemittanceString(structured bool) string <span class="cov8" title="1">{
+        if p.RemittanceIsStructured != structured </span><span class="cov8" title="1">{
+                return ""
+        }</span>
+
+        <span class="cov8" title="1">return p.Remittance</span>
+}
+
+// BICBeneficiaryString returns the BIC of the beneficiary, depending on the version of the QR code
+func (p *Payment) BICBeneficiaryString() string <span class="cov8" title="1">{
+        if p.Version != 1 </span><span class="cov8" title="1">{
+                return ""
+        }</span>
+
+        <span class="cov8" title="1">return p.BICBeneficiary</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package payment
+
+import (
+        "errors"
+        "regexp"
+)
+
+const (
+        specialChars = `@&amp;+()"':?.,-/`
+)
+
+var (
+        stringValidator = regexp.MustCompile(`^[\p{L}\d ` + specialChars + `]+$`)
+
+        // ErrValidationServiceTag is returned when ServiceTag is not the correct value
+        ErrValidationServiceTag = errors.New("field 'ServiceTag' should be BCD")
+        // ErrValidationCharacterSet is returned when CharacterSet is not in the allowed range
+        ErrValidationCharacterSet = errors.New("field 'CharacterSet' should be 1..8")
+        // ErrValidationVersion is returned when Version is not 1 or 2
+        ErrValidationVersion = errors.New("field 'Version' should be 1 or 2")
+        // ErrValidationIdentificationCode is returned when IdentificationCode is not the correct value
+        ErrValidationIdentificationCode = errors.New("field 'IdentificationCode' should be SCT")
+        // ErrValidationBICBeneficiary is returned when BICBeneficiary is not set
+        ErrValidationBICBeneficiary = errors.New("field 'BICBeneficiary' is required when version is 1")
+        // ErrValidationEuroAmount is returned when EuroAmount is not a valid amount
+        ErrValidationEuroAmount = errors.New("field 'EuroAmount' must be 0.01 or more and 999999999.99 or less")
+        // ErrValidationPurpose is returned when Purpose is not within bounds
+        ErrValidationPurpose = errors.New("field 'Purpose' should not exceed 4 characters")
+
+        // ErrValidationRemittanceRequired is returned when Remittance is empty
+        ErrValidationRemittanceRequired = errors.New("field 'Remittance' is required")
+        // ErrValidationRemittanceStructuredTooLong is returned when Remittance is not within bounds for structured field
+        ErrValidationRemittanceStructuredTooLong = errors.New("structured 'Remittance' should not exceed 35 characters")
+        // ErrValidationRemittanceUnstructuredTooLong is returned when Remittance is not within bounds for unstructured field
+        ErrValidationRemittanceUnstructuredTooLong = errors.New("unstructured 'Remittance' should not exceed 140 characters")
+        // ErrValidationRemittanceUnstructuredCharacters is returned when Remittance contains invalid characters
+        ErrValidationRemittanceUnstructuredCharacters = errors.New("unstructured 'Remittance' should only contain alpha-numerics, spaces and/or " + specialChars)
+
+        // ErrValidationNameBeneficiaryRequired is returned when NameBeneficiary is empty
+        ErrValidationNameBeneficiaryRequired = errors.New("field 'NameBeneficiary' is required")
+        // ErrValidationNameBeneficiaryTooLong is returned when NameBeneficiary is not within bounds
+        ErrValidationNameBeneficiaryTooLong = errors.New("field 'NameBeneficiary' should not exceed 70 characers")
+        // ErrValidationNameBeneficiaryCharacters is returned when NameBeneficiary contains invalid characters
+        ErrValidationNameBeneficiaryCharacters = errors.New("field 'NameBeneficiary' should not only contain alpha-numerics, spaces and/or " + specialChars)
+)
+
+// IsValid checks if all fields in the payment are consistent and meet the requirements.
+// It returns the first error it encounters, or nil if all is well.
+func (p *Payment) IsValid() error <span class="cov8" title="1">{
+        return p.validateFields()
+}</span>
+
+func (p *Payment) validateFields() error <span class="cov8" title="1">{
+        if err := p.validateHeader(); err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">if err := p.validateBeneficiary(); err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">if p.EuroAmount &lt; 0.01 || p.EuroAmount &gt; 999999999.99 </span><span class="cov8" title="1">{
+                return ErrValidationEuroAmount
+        }</span>
+
+        <span class="cov8" title="1">if len(p.PurposeString()) &gt; 4 </span><span class="cov8" title="1">{
+                return ErrValidationPurpose
+        }</span>
+
+        <span class="cov8" title="1">return p.validateRemittance()</span>
+}
+
+func (p *Payment) validateHeader() error <span class="cov8" title="1">{
+        if p.ServiceTag != "BCD" </span><span class="cov8" title="1">{
+                return ErrValidationServiceTag
+        }</span>
+
+        <span class="cov8" title="1">if p.CharacterSet &lt; 1 || p.CharacterSet &gt; 8 </span><span class="cov8" title="1">{
+                return ErrValidationCharacterSet
+        }</span>
+
+        <span class="cov8" title="1">if p.Version != 1 &amp;&amp; p.Version != 2 </span><span class="cov8" title="1">{
+                return ErrValidationVersion
+        }</span>
+
+        <span class="cov8" title="1">if p.IdentificationCode != "SCT" </span><span class="cov8" title="1">{
+                return ErrValidationIdentificationCode
+        }</span>
+
+        <span class="cov8" title="1">if p.Version == 1 &amp;&amp; p.BICBeneficiary == "" </span><span class="cov8" title="1">{
+                return ErrValidationBICBeneficiary
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+func (p *Payment) validateRemittance() error <span class="cov8" title="1">{
+        if p.Remittance == "" </span><span class="cov8" title="1">{
+                return ErrValidationRemittanceRequired
+        }</span>
+
+        <span class="cov8" title="1">if p.RemittanceIsStructured &amp;&amp; len(p.Remittance) &gt; 35 </span><span class="cov8" title="1">{
+                return ErrValidationRemittanceStructuredTooLong
+        }</span>
+
+        <span class="cov8" title="1">if !p.RemittanceIsStructured </span><span class="cov8" title="1">{
+                if len(p.Remittance) &gt; 140 </span><span class="cov8" title="1">{
+                        return ErrValidationRemittanceUnstructuredTooLong
+                }</span>
+
+                <span class="cov8" title="1">if !stringValidator.MatchString(p.Remittance) </span><span class="cov8" title="1">{
+                        return ErrValidationRemittanceUnstructuredCharacters
+                }</span>
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+func (p *Payment) validateBeneficiary() error <span class="cov8" title="1">{
+        if p.NameBeneficiary == "" </span><span class="cov8" title="1">{
+                return ErrValidationNameBeneficiaryRequired
+        }</span>
+
+        <span class="cov8" title="1">if len(p.NameBeneficiary) &gt; 70 </span><span class="cov8" title="1">{
+                return ErrValidationNameBeneficiaryTooLong
+        }</span>
+
+        <span class="cov8" title="1">if !stringValidator.MatchString(p.NameBeneficiary) </span><span class="cov8" title="1">{
+                return ErrValidationNameBeneficiaryCharacters
+        }</span>
+
+        <span class="cov8" title="1">return p.validateIBAN()</span>
+}
+
+func (p *Payment) validateIBAN() error <span class="cov8" title="1">{
+        _, err := p.IBAN()
+        return err
+}</span>
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
