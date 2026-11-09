@@ -55,15 +55,17 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/jovandeginste/payme/completion.go (100.0%)</option>
+				<option value="file0">github.com/jovandeginste/payme/cmd/payme/main.go (0.0%)</option>
 				
-				<option value="file1">github.com/jovandeginste/payme/main.go (35.1%)</option>
+				<option value="file1">github.com/jovandeginste/payme/pkg/cli/cli.go (43.1%)</option>
 				
-				<option value="file2">github.com/jovandeginste/payme/payment/output.go (90.9%)</option>
+				<option value="file2">github.com/jovandeginste/payme/pkg/cli/completion.go (100.0%)</option>
 				
-				<option value="file3">github.com/jovandeginste/payme/payment/payment.go (100.0%)</option>
+				<option value="file3">github.com/jovandeginste/payme/pkg/payment/output.go (90.9%)</option>
 				
-				<option value="file4">github.com/jovandeginste/payme/payment/validate.go (100.0%)</option>
+				<option value="file4">github.com/jovandeginste/payme/pkg/payment/payment.go (100.0%)</option>
+				
+				<option value="file5">github.com/jovandeginste/payme/pkg/payment/validate.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -80,14 +82,185 @@
 		<pre class="file" id="file0" style="display: none">package main
 
 import (
+        "log/slog"
+        "os"
+
+        "github.com/jovandeginste/payme/pkg/cli"
+)
+
+func main() {
+        <span class="cov0" title="0">cmd, err := cli.NewCommand()
+        if err != nil </span>{
+                <span class="cov0" title="0">slog.Error("failed to create command", "error", err)
+                os.Exit(1)
+</span>        }
+
+        <span class="cov0" title="0">if err := cmd.Execute(); err != nil </span>{
+                <span class="cov0" title="0">slog.Error("failed to execute command", "error", err)
+                os.Exit(1)
+</span>        }
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package cli
+
+import (
+        "fmt"
+        "log/slog"
+        "os"
+
+        "github.com/jovandeginste/payme/pkg/payment"
+        "github.com/spf13/cobra"
+        "github.com/spf13/viper"
+)
+
+// CLI to generate SEPA payment QR codes, either as ASCII or PNG
+
+const qrSize = 300
+
+var (
+        gitRefName = "local"
+        gitCommit  = "local"
+        buildTime  = "manually"
+)
+
+type qrParams struct {
+        Payment    *payment.Payment
+        OutputType string
+        OutputFile string
+        Debug      bool
+}
+
+// NewCommand returns the root command for the payme CLI.
+func NewCommand() (*cobra.Command, error) {
+        <span class="cov8" title="1">return newCommand(newQRParams())
+</span>}
+
+func newQRParams() *qrParams {
+        //nolint:exhaustruct_v5 // optional fields are initialized from flag defaults
+        <span class="cov8" title="1">return &amp;qrParams{Payment: payment.New()}
+</span>}
+
+func newCommand(q *qrParams) (*cobra.Command, error) {
+        //nolint:exhaustruct_v5 // cobra defines the remaining fields
+        <span class="cov8" title="1">cmdRoot := &amp;cobra.Command{
+                Use:           "payme",
+                Version:       fmt.Sprintf("%s (%s), built %s\n", gitRefName, gitCommit, buildTime),
+                Short:         "Generate SEPA payment QR code",
+                Args:          cobra.NoArgs,
+                SilenceErrors: true,
+                SilenceUsage:  true,
+                RunE: func(_ *cobra.Command, _ []string) error </span>{
+                        <span class="cov0" title="0">return q.generate()
+</span>                },
+        }
+
+        <span class="cov8" title="1">cmdRoot.AddCommand(completionCmd(cmdRoot))
+</span>
+        <span class="cov8" title="1">if err := q.init(cmdRoot); err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">return cmdRoot, nil</span>
+}
+
+func (q *qrParams) init(cmdRoot *cobra.Command) error {
+        <span class="cov8" title="1">viper.SetEnvPrefix("PAYME")
+</span>
+        <span class="cov8" title="1">for _, e := range []string{"name", "bic", "iban"} </span>{
+                <span class="cov8" title="1">if err := viper.BindEnv(e); err != nil </span>{
+                        <span class="cov0" title="0">return err
+</span>                }
+        }
+
+        <span class="cov8" title="1">cmdRoot.Flags().StringVar(&amp;q.OutputType, "output", "stdout", "output type: png or stdout")
+        cmdRoot.Flags().StringVar(&amp;q.OutputFile, "file", "", "write code to file, leave empty for stdout")
+        cmdRoot.Flags().BoolVar(&amp;q.Debug, "debug", false, "print debug output")
+</span>
+        <span class="cov8" title="1">cmdRoot.Flags().IntVar(&amp;q.Payment.CharacterSet, "character-set", 2, "QR code character set")
+        cmdRoot.Flags().IntVar(&amp;q.Payment.Version, "qr-version", 2, "QR code version")
+        cmdRoot.Flags().StringVar(&amp;q.Payment.NameBeneficiary, "name", viper.GetString("name"), "Name of the beneficiary")
+        cmdRoot.Flags().StringVar(&amp;q.Payment.BICBeneficiary, "bic", viper.GetString("bic"), "BIC of the beneficiary")
+        cmdRoot.Flags().StringVar(&amp;q.Payment.IBANBeneficiary, "iban", viper.GetString("iban"), "IBAN of the beneficiary")
+        cmdRoot.Flags().Float64Var(&amp;q.Payment.EuroAmount, "amount", 0, "Amount of the transaction")
+        cmdRoot.Flags().StringVar(&amp;q.Payment.Remittance, "remittance", "", "Remittance (message)")
+        cmdRoot.Flags().StringVar(&amp;q.Payment.Purpose, "purpose", "", "Purpose of the transaction")
+        cmdRoot.Flags().BoolVar(&amp;q.Payment.RemittanceIsStructured, "structured", false, "Make the remittance (message) structured")
+</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+func (q *qrParams) generate() error {
+        <span class="cov0" title="0">if q.Debug </span>{
+                <span class="cov0" title="0">slog.SetLogLoggerLevel(slog.LevelDebug)
+                slog.Debug("parameters", "params", fmt.Sprintf("%#v", q))
+</span>        }
+
+        <span class="cov0" title="0">var (
+                qr  []byte
+                err error
+        )
+</span>
+        <span class="cov0" title="0">switch q.OutputType </span>{
+        case "png":
+                <span class="cov0" title="0">qr, err = q.generateQRPNG()</span>
+        case "stdout":
+                <span class="cov0" title="0">qr, err = q.generateQRStdout()</span>
+        default:
+                <span class="cov0" title="0">return fmt.Errorf("unknown output type: %q", q.OutputType)</span>
+        }
+
+        <span class="cov0" title="0">if err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+
+        <span class="cov0" title="0">if q.OutputFile == "" </span>{
+                <span class="cov0" title="0">_, err = fmt.Fprint(os.Stdout, string(qr))
+                return err
+</span>        }
+
+        <span class="cov0" title="0">return os.WriteFile(q.OutputFile, qr, 0o600)</span>
+}
+
+func (q *qrParams) generateQRStdout() ([]byte, error) {
+        <span class="cov0" title="0">if q.Debug </span>{
+                <span class="cov0" title="0">s, err := q.Payment.ToString()
+                if err != nil </span>{
+                        <span class="cov0" title="0">return nil, err
+</span>                }
+
+                <span class="cov0" title="0">slog.Debug("payment data", "data", s)</span>
+        }
+
+        <span class="cov0" title="0">return q.Payment.ToQRBytes()</span>
+}
+
+func (q *qrParams) generateQRPNG() ([]byte, error) {
+        <span class="cov0" title="0">if q.Debug </span>{
+                <span class="cov0" title="0">s, err := q.Payment.ToString()
+                if err != nil </span>{
+                        <span class="cov0" title="0">return nil, err
+</span>                }
+
+                <span class="cov0" title="0">slog.Debug("payment data", "data", s)</span>
+        }
+
+        <span class="cov0" title="0">return q.Payment.ToQRPNG(qrSize)</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package cli
+
+import (
         "fmt"
 
         "github.com/spf13/cobra"
 )
 
 //nolint:errcheck
-func completionCmd(cmd *cobra.Command) *cobra.Command <span class="cov8" title="1">{
-        return &amp;cobra.Command{
+func completionCmd(cmd *cobra.Command) *cobra.Command {
+        //nolint:exhaustruct_v5 // cobra defines the remaining fields
+        <span class="cov8" title="1">return &amp;cobra.Command{
                 Use:   "completion [bash|zsh|fish|powershell]",
                 Short: "Generate completion script",
                 Long: fmt.Sprintf(`To load completions:
@@ -132,178 +305,23 @@ PowerShell:
                 DisableFlagsInUseLine: true,
                 ValidArgs:             []string{"bash", "zsh", "fish", "powershell"},
                 Args:                  cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
-                Run: func(cmd *cobra.Command, args []string) </span><span class="cov8" title="1">{
-                        switch args[0] </span>{
-                        case "bash":<span class="cov8" title="1">
-                                cmd.Root().GenBashCompletion(cmd.OutOrStdout())</span>
-                        case "zsh":<span class="cov8" title="1">
-                                cmd.Root().GenZshCompletion(cmd.OutOrStdout())</span>
-                        case "fish":<span class="cov8" title="1">
-                                cmd.Root().GenFishCompletion(cmd.OutOrStdout(), true)</span>
-                        case "powershell":<span class="cov8" title="1">
-                                cmd.Root().GenPowerShellCompletionWithDesc(cmd.OutOrStdout())</span>
+                Run: func(cmd *cobra.Command, args []string) </span>{
+                        <span class="cov8" title="1">switch args[0] </span>{
+                        case "bash":
+                                <span class="cov8" title="1">cmd.Root().GenBashCompletion(cmd.OutOrStdout())</span>
+                        case "zsh":
+                                <span class="cov8" title="1">cmd.Root().GenZshCompletion(cmd.OutOrStdout())</span>
+                        case "fish":
+                                <span class="cov8" title="1">cmd.Root().GenFishCompletion(cmd.OutOrStdout(), true)</span>
+                        case "powershell":
+                                <span class="cov8" title="1">cmd.Root().GenPowerShellCompletionWithDesc(cmd.OutOrStdout())</span>
                         }
                 },
         }
 }
 </pre>
 		
-		<pre class="file" id="file1" style="display: none">package main
-
-import (
-        "fmt"
-        "log"
-        "os"
-
-        "github.com/jovandeginste/payme/payment"
-        "github.com/spf13/cobra"
-        "github.com/spf13/viper"
-)
-
-// CLI to generate SEPA payment QR codes, either as ASCII or PNG
-
-const qrSize = 300
-
-var (
-        // gitRef     = "0.0.0-dev"
-        // gitRefType = "local"
-        gitRefName = "local"
-        gitCommit  = "local"
-        buildTime  = "manually"
-)
-
-type qrParams struct {
-        Payment    *payment.Payment
-        OutputType string
-        OutputFile string
-        Debug      bool
-}
-
-func main() <span class="cov0" title="0">{
-        q := qrParams{
-                Payment: payment.New(),
-        }
-
-        cmdRoot, err := newCommand(&amp;q)
-        if err != nil </span><span class="cov0" title="0">{
-                log.Fatal(err)
-        }</span>
-
-        <span class="cov0" title="0">if err := cmdRoot.Execute(); err != nil </span><span class="cov0" title="0">{
-                log.Fatal(err)
-        }</span>
-}
-
-func newCommand(q *qrParams) (*cobra.Command, error) <span class="cov8" title="1">{
-        cmdRoot := &amp;cobra.Command{
-                Use:     "payme",
-                Version: fmt.Sprintf("%s (%s), built %s\n", gitRefName, gitCommit, buildTime),
-                Short:   "Generate SEPA payment QR code",
-                Args:    cobra.NoArgs,
-                Run: func(_ *cobra.Command, _ []string) </span><span class="cov0" title="0">{
-                        q.generate()
-                }</span>,
-        }
-
-        <span class="cov8" title="1">cmdRoot.AddCommand(completionCmd(cmdRoot))
-
-        if err := q.init(cmdRoot); err != nil </span><span class="cov0" title="0">{
-                return nil, err
-        }</span>
-
-        <span class="cov8" title="1">return cmdRoot, nil</span>
-}
-
-func (q *qrParams) init(cmdRoot *cobra.Command) error <span class="cov8" title="1">{
-        viper.SetEnvPrefix("PAYME")
-
-        for _, e := range []string{"name", "bic", "iban"} </span><span class="cov8" title="1">{
-                if err := viper.BindEnv(e); err != nil </span><span class="cov0" title="0">{
-                        return err
-                }</span>
-        }
-
-        <span class="cov8" title="1">cmdRoot.Flags().StringVar(&amp;q.OutputType, "output", "stdout", "output type: png or stdout")
-        cmdRoot.Flags().StringVar(&amp;q.OutputFile, "file", "", "write code to file, leave empty for stdout")
-        cmdRoot.Flags().BoolVar(&amp;q.Debug, "debug", false, "print debug output")
-
-        cmdRoot.Flags().IntVar(&amp;q.Payment.CharacterSet, "character-set", 2, "QR code character set")
-        cmdRoot.Flags().IntVar(&amp;q.Payment.Version, "qr-version", 2, "QR code version")
-        cmdRoot.Flags().StringVar(&amp;q.Payment.NameBeneficiary, "name", viper.GetString("name"), "Name of the beneficiary")
-        cmdRoot.Flags().StringVar(&amp;q.Payment.BICBeneficiary, "bic", viper.GetString("bic"), "BIC of the beneficiary")
-        cmdRoot.Flags().StringVar(&amp;q.Payment.IBANBeneficiary, "iban", viper.GetString("iban"), "IBAN of the beneficiary")
-        cmdRoot.Flags().Float64Var(&amp;q.Payment.EuroAmount, "amount", 0, "Amount of the transaction")
-        cmdRoot.Flags().StringVar(&amp;q.Payment.Remittance, "remittance", "", "Remittance (message)")
-        cmdRoot.Flags().StringVar(&amp;q.Payment.Purpose, "purpose", "", "Purpose of the transaction")
-        cmdRoot.Flags().BoolVar(&amp;q.Payment.RemittanceIsStructured, "structured", false, "Make the remittance (message) structured")
-
-        return nil</span>
-}
-
-func (q *qrParams) generate() <span class="cov0" title="0">{
-        var (
-                qr  []byte
-                err error
-        )
-
-        if q.Debug </span><span class="cov0" title="0">{
-                log.Printf("%#v\n", q)
-        }</span>
-
-        <span class="cov0" title="0">switch q.OutputType </span>{
-        case "png":<span class="cov0" title="0">
-                qr, err = q.generateQRPNG()</span>
-        case "stdout":<span class="cov0" title="0">
-                qr, err = q.generateQRStdout()</span>
-        }
-
-        <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
-                log.Fatal(err)
-        }</span>
-
-        <span class="cov0" title="0">if q.OutputFile == "" </span><span class="cov0" title="0">{
-                fmt.Fprintf(os.Stdout, "%s", qr)
-                return
-        }</span>
-
-        <span class="cov0" title="0">err = os.WriteFile(q.OutputFile, qr, 0o600)
-        if err != nil </span><span class="cov0" title="0">{
-                log.Fatal(err)
-        }</span>
-}
-
-func (q *qrParams) generateQRStdout() ([]byte, error) <span class="cov0" title="0">{
-        p := q.Payment
-
-        if q.Debug </span><span class="cov0" title="0">{
-                s, err := p.ToString()
-                if err != nil </span><span class="cov0" title="0">{
-                        return nil, err
-                }</span>
-
-                <span class="cov0" title="0">log.Print("Data: ", s)</span>
-        }
-
-        <span class="cov0" title="0">return p.ToQRBytes()</span>
-}
-
-func (q *qrParams) generateQRPNG() ([]byte, error) <span class="cov0" title="0">{
-        p := q.Payment
-
-        if q.Debug </span><span class="cov0" title="0">{
-                s, err := p.ToString()
-                if err != nil </span><span class="cov0" title="0">{
-                        return nil, err
-                }</span>
-
-                <span class="cov0" title="0">log.Print("Data: ", s)</span>
-        }
-
-        <span class="cov0" title="0">return p.ToQRPNG(qrSize)</span>
-}
-</pre>
-		
-		<pre class="file" id="file2" style="display: none">package payment
+		<pre class="file" id="file3" style="display: none">package payment
 
 import (
         "bytes"
@@ -317,10 +335,10 @@ import (
 
 // ToString returns the content of the QR code as string
 // Use this to then generate the QR code in the form you need
-func (p *Payment) ToString() (string, error) <span class="cov8" title="1">{
-        if err := p.IsValid(); err != nil </span><span class="cov8" title="1">{
-                return "", err
-        }</span>
+func (p *Payment) ToString() (string, error) {
+        <span class="cov8" title="1">if err := p.IsValid(); err != nil </span>{
+                <span class="cov8" title="1">return "", err
+</span>        }
 
         <span class="cov8" title="1">fields := []string{
                 p.ServiceTag,
@@ -335,56 +353,56 @@ func (p *Payment) ToString() (string, error) <span class="cov8" title="1">{
                 p.RemittanceStructured(),
                 p.RemittanceText(),
                 p.B2OInformation,
-        }
+</span>        }
 
-        return strings.Join(fields, "\n"), nil</span>
+        <span class="cov8" title="1">return strings.Join(fields, "\n"), nil</span>
 }
 
 // ToQRBytes returns an ASCII representation of the QR code
 // You can print this to the console, save to a file, etc.
-func (p *Payment) ToQRBytes() ([]byte, error) <span class="cov8" title="1">{
-        var result bytes.Buffer
-
-        t, err := p.ToString()
-        if err != nil </span><span class="cov8" title="1">{
-                return nil, err
-        }</span>
+func (p *Payment) ToQRBytes() ([]byte, error) {
+        <span class="cov8" title="1">var result bytes.Buffer
+</span>
+        <span class="cov8" title="1">t, err := p.ToString()
+        if err != nil </span>{
+                <span class="cov8" title="1">return nil, err
+</span>        }
 
         <span class="cov8" title="1">qrterminal.GenerateHalfBlock(t, qrterminal.M, &amp;result)
-
-        return result.Bytes(), nil</span>
+</span>
+        <span class="cov8" title="1">return result.Bytes(), nil</span>
 }
 
 // ToQRPNG returns an PNG representation of the QR code
 // You should save this to a file, or pass it to an image processing library
-func (p *Payment) ToQRPNG(qrSize int) ([]byte, error) <span class="cov8" title="1">{
-        t, err := p.ToString()
-        if err != nil </span><span class="cov8" title="1">{
-                return nil, err
-        }</span>
+func (p *Payment) ToQRPNG(qrSize int) ([]byte, error) {
+        <span class="cov8" title="1">t, err := p.ToString()
+        if err != nil </span>{
+                <span class="cov8" title="1">return nil, err
+</span>        }
 
         // Create the barcode
         <span class="cov8" title="1">qrCode, err := qr.Encode(t, qr.M, qr.Auto)
-        if err != nil </span><span class="cov0" title="0">{
-                return nil, err
-        }</span>
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
 
         // Scale the barcode to qrSize x qrSize pixels
         <span class="cov8" title="1">qrCode, err = barcode.Scale(qrCode, qrSize, qrSize)
-        if err != nil </span><span class="cov0" title="0">{
-                return nil, err
-        }</span>
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
 
         <span class="cov8" title="1">var b bytes.Buffer
-
+</span>
         // encode the barcode as png
-        err = png.Encode(&amp;b, qrCode)
-
-        return b.Bytes(), err</span>
+        <span class="cov8" title="1">err = png.Encode(&amp;b, qrCode)
+</span>
+        <span class="cov8" title="1">return b.Bytes(), err</span>
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package payment
+		<pre class="file" id="file4" style="display: none">package payment
 
 import (
         "fmt"
@@ -442,92 +460,93 @@ type Payment struct {
 }
 
 // NewStructured returns a default Payment with the Structured flag enabled
-func NewStructured() *Payment <span class="cov8" title="1">{
-        p := New()
-
-        p.RemittanceIsStructured = true
-
-        return p
-}</span>
+func NewStructured() *Payment {
+        <span class="cov8" title="1">p := New()
+</span>
+        <span class="cov8" title="1">p.RemittanceIsStructured = true
+</span>
+        <span class="cov8" title="1">return p
+</span>}
 
 // New returns a new Payment struct with default values for version 2
-func New() *Payment <span class="cov8" title="1">{
-        return &amp;Payment{
+func New() *Payment {
+        //nolint:exhaustruct_v5 // the zero value is a valid default for the remaining fields
+        <span class="cov8" title="1">return &amp;Payment{
                 ServiceTag:             "BCD",
                 Version:                2,
                 CharacterSet:           2,
                 IdentificationCode:     "SCT",
                 RemittanceIsStructured: false,
-        }
-}</span>
+</span>        }
+}
 
 // IBANBeneficiaryString returns the IBAN of the beneficiary in a standardized form
-func (p *Payment) IBANBeneficiaryString() string <span class="cov8" title="1">{
-        i, err := p.IBAN()
-        if err != nil </span><span class="cov8" title="1">{
-                return ""
-        }</span>
+func (p *Payment) IBANBeneficiaryString() string {
+        <span class="cov8" title="1">i, err := p.IBAN()
+        if err != nil </span>{
+                <span class="cov8" title="1">return ""
+</span>        }
 
         <span class="cov8" title="1">return i.PrintCode</span>
 }
 
 // IBAN returns the parsed, sanitized IBAN of the beneficiary
-func (p *Payment) IBAN() (*iban.IBAN, error) <span class="cov8" title="1">{
-        s := commonSeparatorChars.ReplaceAllString(p.IBANBeneficiary, "")
+func (p *Payment) IBAN() (*iban.IBAN, error) {
+        <span class="cov8" title="1">s := commonSeparatorChars.ReplaceAllString(p.IBANBeneficiary, "")
         return iban.NewIBAN(s)
-}</span>
+</span>}
 
 // PurposeString returns the parsed purpose
-func (p *Payment) PurposeString() string <span class="cov8" title="1">{
-        return strings.ReplaceAll(p.Purpose, " ", "")
-}</span>
+func (p *Payment) PurposeString() string {
+        <span class="cov8" title="1">return strings.ReplaceAll(p.Purpose, " ", "")
+</span>}
 
 // VersionString returns the version converted to a 3-digit number with leading zeros
-func (p *Payment) VersionString() string <span class="cov8" title="1">{
-        return fmt.Sprintf("%03d", p.Version)
-}</span>
+func (p *Payment) VersionString() string {
+        <span class="cov8" title="1">return fmt.Sprintf("%03d", p.Version)
+</span>}
 
 // CharacterSetString returns the character set converted to string
-func (p *Payment) CharacterSetString() string <span class="cov8" title="1">{
-        return strconv.Itoa(p.CharacterSet)
-}</span>
+func (p *Payment) CharacterSetString() string {
+        <span class="cov8" title="1">return strconv.Itoa(p.CharacterSet)
+</span>}
 
 // EuroAmountString returns the set amount in financial format (eg. EUR12.34)
 // or an empty string if the amount is 0
-func (p *Payment) EuroAmountString() string <span class="cov8" title="1">{
-        return fmt.Sprintf("EUR%.2f", p.EuroAmount)
-}</span>
+func (p *Payment) EuroAmountString() string {
+        <span class="cov8" title="1">return fmt.Sprintf("EUR%.2f", p.EuroAmount)
+</span>}
 
 // RemittanceStructured returns the value for the structured remittance line
-func (p *Payment) RemittanceStructured() string <span class="cov8" title="1">{
-        return p.RemittanceString(true)
-}</span>
+func (p *Payment) RemittanceStructured() string {
+        <span class="cov8" title="1">return p.RemittanceString(true)
+</span>}
 
 // RemittanceText returns the value for the unstructured (freeform) remittance line
-func (p *Payment) RemittanceText() string <span class="cov8" title="1">{
-        return p.RemittanceString(false)
-}</span>
+func (p *Payment) RemittanceText() string {
+        <span class="cov8" title="1">return p.RemittanceString(false)
+</span>}
 
 // RemittanceString returns the value for the remittance field, independing on being structured
-func (p *Payment) RemittanceString(structured bool) string <span class="cov8" title="1">{
-        if p.RemittanceIsStructured != structured </span><span class="cov8" title="1">{
-                return ""
-        }</span>
+func (p *Payment) RemittanceString(structured bool) string {
+        <span class="cov8" title="1">if p.RemittanceIsStructured != structured </span>{
+                <span class="cov8" title="1">return ""
+</span>        }
 
         <span class="cov8" title="1">return p.Remittance</span>
 }
 
 // BICBeneficiaryString returns the BIC of the beneficiary, depending on the version of the QR code
-func (p *Payment) BICBeneficiaryString() string <span class="cov8" title="1">{
-        if p.Version != 1 </span><span class="cov8" title="1">{
-                return ""
-        }</span>
+func (p *Payment) BICBeneficiaryString() string {
+        <span class="cov8" title="1">if p.Version != 1 </span>{
+                <span class="cov8" title="1">return ""
+</span>        }
 
         <span class="cov8" title="1">return p.BICBeneficiary</span>
 }
 </pre>
 		
-		<pre class="file" id="file4" style="display: none">package payment
+		<pre class="file" id="file5" style="display: none">package payment
 
 import (
         "errors"
@@ -575,96 +594,96 @@ var (
 
 // IsValid checks if all fields in the payment are consistent and meet the requirements.
 // It returns the first error it encounters, or nil if all is well.
-func (p *Payment) IsValid() error <span class="cov8" title="1">{
-        return p.validateFields()
-}</span>
+func (p *Payment) IsValid() error {
+        <span class="cov8" title="1">return p.validateFields()
+</span>}
 
-func (p *Payment) validateFields() error <span class="cov8" title="1">{
-        if err := p.validateHeader(); err != nil </span><span class="cov8" title="1">{
-                return err
-        }</span>
+func (p *Payment) validateFields() error {
+        <span class="cov8" title="1">if err := p.validateHeader(); err != nil </span>{
+                <span class="cov8" title="1">return err
+</span>        }
 
-        <span class="cov8" title="1">if err := p.validateBeneficiary(); err != nil </span><span class="cov8" title="1">{
-                return err
-        }</span>
+        <span class="cov8" title="1">if err := p.validateBeneficiary(); err != nil </span>{
+                <span class="cov8" title="1">return err
+</span>        }
 
-        <span class="cov8" title="1">if p.EuroAmount &lt; 0.01 || p.EuroAmount &gt; 999999999.99 </span><span class="cov8" title="1">{
-                return ErrValidationEuroAmount
-        }</span>
+        <span class="cov8" title="1">if p.EuroAmount &lt; 0.01 || p.EuroAmount &gt; 999999999.99 </span>{
+                <span class="cov8" title="1">return ErrValidationEuroAmount
+</span>        }
 
-        <span class="cov8" title="1">if len(p.PurposeString()) &gt; 4 </span><span class="cov8" title="1">{
-                return ErrValidationPurpose
-        }</span>
+        <span class="cov8" title="1">if len(p.PurposeString()) &gt; 4 </span>{
+                <span class="cov8" title="1">return ErrValidationPurpose
+</span>        }
 
         <span class="cov8" title="1">return p.validateRemittance()</span>
 }
 
-func (p *Payment) validateHeader() error <span class="cov8" title="1">{
-        if p.ServiceTag != "BCD" </span><span class="cov8" title="1">{
-                return ErrValidationServiceTag
-        }</span>
+func (p *Payment) validateHeader() error {
+        <span class="cov8" title="1">if p.ServiceTag != "BCD" </span>{
+                <span class="cov8" title="1">return ErrValidationServiceTag
+</span>        }
 
-        <span class="cov8" title="1">if p.CharacterSet &lt; 1 || p.CharacterSet &gt; 8 </span><span class="cov8" title="1">{
-                return ErrValidationCharacterSet
-        }</span>
+        <span class="cov8" title="1">if p.CharacterSet &lt; 1 || p.CharacterSet &gt; 8 </span>{
+                <span class="cov8" title="1">return ErrValidationCharacterSet
+</span>        }
 
-        <span class="cov8" title="1">if p.Version != 1 &amp;&amp; p.Version != 2 </span><span class="cov8" title="1">{
-                return ErrValidationVersion
-        }</span>
+        <span class="cov8" title="1">if p.Version != 1 &amp;&amp; p.Version != 2 </span>{
+                <span class="cov8" title="1">return ErrValidationVersion
+</span>        }
 
-        <span class="cov8" title="1">if p.IdentificationCode != "SCT" </span><span class="cov8" title="1">{
-                return ErrValidationIdentificationCode
-        }</span>
+        <span class="cov8" title="1">if p.IdentificationCode != "SCT" </span>{
+                <span class="cov8" title="1">return ErrValidationIdentificationCode
+</span>        }
 
-        <span class="cov8" title="1">if p.Version == 1 &amp;&amp; p.BICBeneficiary == "" </span><span class="cov8" title="1">{
-                return ErrValidationBICBeneficiary
-        }</span>
+        <span class="cov8" title="1">if p.Version == 1 &amp;&amp; p.BICBeneficiary == "" </span>{
+                <span class="cov8" title="1">return ErrValidationBICBeneficiary
+</span>        }
 
         <span class="cov8" title="1">return nil</span>
 }
 
-func (p *Payment) validateRemittance() error <span class="cov8" title="1">{
-        if p.Remittance == "" </span><span class="cov8" title="1">{
-                return ErrValidationRemittanceRequired
-        }</span>
+func (p *Payment) validateRemittance() error {
+        <span class="cov8" title="1">if p.Remittance == "" </span>{
+                <span class="cov8" title="1">return ErrValidationRemittanceRequired
+</span>        }
 
-        <span class="cov8" title="1">if p.RemittanceIsStructured &amp;&amp; len(p.Remittance) &gt; 35 </span><span class="cov8" title="1">{
-                return ErrValidationRemittanceStructuredTooLong
-        }</span>
+        <span class="cov8" title="1">if p.RemittanceIsStructured &amp;&amp; len(p.Remittance) &gt; 35 </span>{
+                <span class="cov8" title="1">return ErrValidationRemittanceStructuredTooLong
+</span>        }
 
-        <span class="cov8" title="1">if !p.RemittanceIsStructured </span><span class="cov8" title="1">{
-                if len(p.Remittance) &gt; 140 </span><span class="cov8" title="1">{
-                        return ErrValidationRemittanceUnstructuredTooLong
-                }</span>
+        <span class="cov8" title="1">if !p.RemittanceIsStructured </span>{
+                <span class="cov8" title="1">if len(p.Remittance) &gt; 140 </span>{
+                        <span class="cov8" title="1">return ErrValidationRemittanceUnstructuredTooLong
+</span>                }
 
-                <span class="cov8" title="1">if !stringValidator.MatchString(p.Remittance) </span><span class="cov8" title="1">{
-                        return ErrValidationRemittanceUnstructuredCharacters
-                }</span>
+                <span class="cov8" title="1">if !stringValidator.MatchString(p.Remittance) </span>{
+                        <span class="cov8" title="1">return ErrValidationRemittanceUnstructuredCharacters
+</span>                }
         }
 
         <span class="cov8" title="1">return nil</span>
 }
 
-func (p *Payment) validateBeneficiary() error <span class="cov8" title="1">{
-        if p.NameBeneficiary == "" </span><span class="cov8" title="1">{
-                return ErrValidationNameBeneficiaryRequired
-        }</span>
+func (p *Payment) validateBeneficiary() error {
+        <span class="cov8" title="1">if p.NameBeneficiary == "" </span>{
+                <span class="cov8" title="1">return ErrValidationNameBeneficiaryRequired
+</span>        }
 
-        <span class="cov8" title="1">if len(p.NameBeneficiary) &gt; 70 </span><span class="cov8" title="1">{
-                return ErrValidationNameBeneficiaryTooLong
-        }</span>
+        <span class="cov8" title="1">if len(p.NameBeneficiary) &gt; 70 </span>{
+                <span class="cov8" title="1">return ErrValidationNameBeneficiaryTooLong
+</span>        }
 
-        <span class="cov8" title="1">if !stringValidator.MatchString(p.NameBeneficiary) </span><span class="cov8" title="1">{
-                return ErrValidationNameBeneficiaryCharacters
-        }</span>
+        <span class="cov8" title="1">if !stringValidator.MatchString(p.NameBeneficiary) </span>{
+                <span class="cov8" title="1">return ErrValidationNameBeneficiaryCharacters
+</span>        }
 
         <span class="cov8" title="1">return p.validateIBAN()</span>
 }
 
-func (p *Payment) validateIBAN() error <span class="cov8" title="1">{
-        _, err := p.IBAN()
+func (p *Payment) validateIBAN() error {
+        <span class="cov8" title="1">_, err := p.IBAN()
         return err
-}</span>
+</span>}
 </pre>
 		
 		</div>
