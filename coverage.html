@@ -57,15 +57,21 @@
 				
 				<option value="file0">github.com/jovandeginste/payme/cmd/payme/main.go (0.0%)</option>
 				
-				<option value="file1">github.com/jovandeginste/payme/pkg/cli/cli.go (43.1%)</option>
+				<option value="file1">github.com/jovandeginste/payme/pkg/cli/cli.go (53.7%)</option>
 				
 				<option value="file2">github.com/jovandeginste/payme/pkg/cli/completion.go (100.0%)</option>
 				
-				<option value="file3">github.com/jovandeginste/payme/pkg/payment/output.go (90.9%)</option>
+				<option value="file3">github.com/jovandeginste/payme/pkg/cli/sixel.go (51.4%)</option>
 				
-				<option value="file4">github.com/jovandeginste/payme/pkg/payment/payment.go (100.0%)</option>
+				<option value="file4">github.com/jovandeginste/payme/pkg/payment/halfblocks.go (92.9%)</option>
 				
-				<option value="file5">github.com/jovandeginste/payme/pkg/payment/validate.go (100.0%)</option>
+				<option value="file5">github.com/jovandeginste/payme/pkg/payment/output.go (82.6%)</option>
+				
+				<option value="file6">github.com/jovandeginste/payme/pkg/payment/payment.go (100.0%)</option>
+				
+				<option value="file7">github.com/jovandeginste/payme/pkg/payment/sixel.go (84.4%)</option>
+				
+				<option value="file8">github.com/jovandeginste/payme/pkg/payment/validate.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -151,7 +157,7 @@ func newCommand(q *qrParams) (*cobra.Command, error) {
                 SilenceErrors: true,
                 SilenceUsage:  true,
                 RunE: func(_ *cobra.Command, _ []string) error </span>{
-                        <span class="cov0" title="0">return q.generate()
+                        <span class="cov8" title="1">return q.generate()
 </span>                },
         }
 
@@ -173,7 +179,7 @@ func (q *qrParams) init(cmdRoot *cobra.Command) error {
 </span>                }
         }
 
-        <span class="cov8" title="1">cmdRoot.Flags().StringVar(&amp;q.OutputType, "output", "stdout", "output type: png or stdout")
+        <span class="cov8" title="1">cmdRoot.Flags().StringVar(&amp;q.OutputType, "output", "stdout", "output type: stdout, png, sixel or kitty")
         cmdRoot.Flags().StringVar(&amp;q.OutputFile, "file", "", "write code to file, leave empty for stdout")
         cmdRoot.Flags().BoolVar(&amp;q.Debug, "debug", false, "print debug output")
 </span>
@@ -182,7 +188,7 @@ func (q *qrParams) init(cmdRoot *cobra.Command) error {
         cmdRoot.Flags().StringVar(&amp;q.Payment.NameBeneficiary, "name", viper.GetString("name"), "Name of the beneficiary")
         cmdRoot.Flags().StringVar(&amp;q.Payment.BICBeneficiary, "bic", viper.GetString("bic"), "BIC of the beneficiary")
         cmdRoot.Flags().StringVar(&amp;q.Payment.IBANBeneficiary, "iban", viper.GetString("iban"), "IBAN of the beneficiary")
-        cmdRoot.Flags().Float64Var(&amp;q.Payment.EuroAmount, "amount", 0, "Amount of the transaction")
+        cmdRoot.Flags().Float64Var(&amp;q.Payment.EuroAmount, "amount", 0, "Amount of the transaction (0 = no amount)")
         cmdRoot.Flags().StringVar(&amp;q.Payment.Remittance, "remittance", "", "Remittance (message)")
         cmdRoot.Flags().StringVar(&amp;q.Payment.Purpose, "purpose", "", "Purpose of the transaction")
         cmdRoot.Flags().BoolVar(&amp;q.Payment.RemittanceIsStructured, "structured", false, "Make the remittance (message) structured")
@@ -191,35 +197,39 @@ func (q *qrParams) init(cmdRoot *cobra.Command) error {
 }
 
 func (q *qrParams) generate() error {
-        <span class="cov0" title="0">if q.Debug </span>{
+        <span class="cov8" title="1">if q.Debug </span>{
                 <span class="cov0" title="0">slog.SetLogLoggerLevel(slog.LevelDebug)
                 slog.Debug("parameters", "params", fmt.Sprintf("%#v", q))
 </span>        }
 
-        <span class="cov0" title="0">var (
+        <span class="cov8" title="1">var (
                 qr  []byte
                 err error
         )
 </span>
-        <span class="cov0" title="0">switch q.OutputType </span>{
+        <span class="cov8" title="1">switch q.OutputType </span>{
+        case "kitty":
+                <span class="cov8" title="1">qr, err = q.generateQRKitty()</span>
         case "png":
                 <span class="cov0" title="0">qr, err = q.generateQRPNG()</span>
+        case "sixel":
+                <span class="cov8" title="1">qr, err = q.generateQRSixel()</span>
         case "stdout":
                 <span class="cov0" title="0">qr, err = q.generateQRStdout()</span>
         default:
                 <span class="cov0" title="0">return fmt.Errorf("unknown output type: %q", q.OutputType)</span>
         }
 
-        <span class="cov0" title="0">if err != nil </span>{
+        <span class="cov8" title="1">if err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
 
-        <span class="cov0" title="0">if q.OutputFile == "" </span>{
+        <span class="cov8" title="1">if q.OutputFile == "" </span>{
                 <span class="cov0" title="0">_, err = fmt.Fprint(os.Stdout, string(qr))
                 return err
 </span>        }
 
-        <span class="cov0" title="0">return os.WriteFile(q.OutputFile, qr, 0o600)</span>
+        <span class="cov8" title="1">return os.WriteFile(q.OutputFile, qr, 0o600)</span>
 }
 
 func (q *qrParams) generateQRStdout() ([]byte, error) {
@@ -233,6 +243,36 @@ func (q *qrParams) generateQRStdout() ([]byte, error) {
         }
 
         <span class="cov0" title="0">return q.Payment.ToQRBytes()</span>
+}
+
+func (q *qrParams) generateQRSixel() ([]byte, error) {
+        <span class="cov8" title="1">if q.Debug </span>{
+                <span class="cov0" title="0">s, err := q.Payment.ToString()
+                if err != nil </span>{
+                        <span class="cov0" title="0">return nil, err
+</span>                }
+
+                <span class="cov0" title="0">slog.Debug("payment data", "data", s)</span>
+        }
+
+        <span class="cov8" title="1">if q.OutputFile == "" &amp;&amp; !isSixelSupported() </span>{
+                <span class="cov0" title="0">return nil, fmt.Errorf("terminal does not support sixel graphics; use --output stdout or --file")
+</span>        }
+
+        <span class="cov8" title="1">return q.Payment.ToQRSixel()</span>
+}
+
+func (q *qrParams) generateQRKitty() ([]byte, error) {
+        <span class="cov8" title="1">if q.Debug </span>{
+                <span class="cov0" title="0">s, err := q.Payment.ToString()
+                if err != nil </span>{
+                        <span class="cov0" title="0">return nil, err
+</span>                }
+
+                <span class="cov0" title="0">slog.Debug("payment data", "data", s)</span>
+        }
+
+        <span class="cov8" title="1">return q.Payment.ToQRKitty(qrSize)</span>
 }
 
 func (q *qrParams) generateQRPNG() ([]byte, error) {
@@ -321,7 +361,181 @@ PowerShell:
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package payment
+		<pre class="file" id="file3" style="display: none">package cli
+
+import (
+        "bytes"
+        "io"
+        "log/slog"
+        "os"
+        "slices"
+        "strings"
+        "time"
+
+        "golang.org/x/term"
+)
+
+const terminalQueryTimeout = 500 * time.Millisecond
+
+// isSixelSupported asks the terminal for its primary device attributes and
+// checks whether it advertises sixel support.
+func isSixelSupported() bool {
+        <span class="cov0" title="0">if !term.IsTerminal(int(os.Stdout.Fd())) </span>{
+                <span class="cov0" title="0">return false
+</span>        }
+
+        <span class="cov0" title="0">fd := int(os.Stdin.Fd())
+</span>
+        <span class="cov0" title="0">state, err := term.MakeRaw(fd)
+        if err != nil </span>{
+                <span class="cov0" title="0">return false
+</span>        }
+
+        <span class="cov0" title="0">defer func() </span>{
+                <span class="cov0" title="0">if err := term.Restore(fd, state); err != nil </span>{
+                        <span class="cov0" title="0">slog.Debug("failed to restore terminal", "error", err)
+</span>                }
+        }()
+
+        <span class="cov0" title="0">if _, err := os.Stdout.WriteString("\x1b[c"); err != nil </span>{
+                <span class="cov0" title="0">return false
+</span>        }
+
+        <span class="cov0" title="0">buf := make([]byte, 128)
+</span>
+        <span class="cov0" title="0">n, err := readWithTimeout(os.Stdin, buf, terminalQueryTimeout)
+        if err != nil </span>{
+                <span class="cov0" title="0">return false
+</span>        }
+
+        <span class="cov0" title="0">return hasSixelAttribute(buf[:n])</span>
+}
+
+func readWithTimeout(r io.Reader, buf []byte, timeout time.Duration) (int, error) {
+        <span class="cov8" title="1">type result struct {
+                n   int
+                err error
+</span>        }
+
+        <span class="cov8" title="1">resultCh := make(chan result, 1)
+</span>
+        <span class="cov8" title="1">go func() </span>{
+                <span class="cov8" title="1">n, err := r.Read(buf)
+                resultCh &lt;- result{n: n, err: err}
+</span>        }()
+
+        <span class="cov8" title="1">select </span>{
+        case res := &lt;-resultCh:
+                <span class="cov8" title="1">return res.n, res.err</span>
+        case &lt;-time.After(timeout):
+                <span class="cov8" title="1">return 0, os.ErrDeadlineExceeded</span>
+        }
+}
+
+func hasSixelAttribute(response []byte) bool {
+        <span class="cov8" title="1">for </span>{
+                <span class="cov8" title="1">start := bytes.Index(response, []byte("\x1b[?"))
+                if start &lt; 0 </span>{
+                        <span class="cov8" title="1">return false
+</span>                }
+
+                <span class="cov8" title="1">response = response[start+3:]
+</span>
+                <span class="cov8" title="1">end := bytes.IndexByte(response, 'c')
+                if end &lt; 0 </span>{
+                        <span class="cov0" title="0">return false
+</span>                }
+
+                <span class="cov8" title="1">if slices.Contains(strings.Split(string(response[:end]), ";"), "4") </span>{
+                        <span class="cov8" title="1">return true
+</span>                }
+
+                <span class="cov8" title="1">response = response[end+1:]</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package payment
+
+import (
+        "bytes"
+        "io"
+        "strings"
+
+        "rsc.io/qr"
+)
+
+const halfBlockQuietZone = 4
+
+// ToQRBytes returns an ASCII representation of the QR code
+// You can print this to the console, save to a file, etc.
+func (p *Payment) ToQRBytes() ([]byte, error) {
+        <span class="cov8" title="1">t, err := p.ToString()
+        if err != nil </span>{
+                <span class="cov8" title="1">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">code, err := qr.Encode(t, qr.M)
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">var result bytes.Buffer
+</span>
+        <span class="cov8" title="1">if err := writeHalfBlocks(&amp;result, code); err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">return result.Bytes(), nil</span>
+}
+
+func writeHalfBlocks(w io.Writer, code *qr.Code) error {
+        <span class="cov8" title="1">const (
+                bothDark    = " "
+                upperDark   = "▀"
+                lowerDark   = "▄"
+                bothLight   = "█"
+                quietZone   = halfBlockQuietZone
+                borderLines = (quietZone + 1) / 2
+        )
+</span>
+        <span class="cov8" title="1">border := strings.Repeat(bothLight, code.Size+2*quietZone) + "\n"
+</span>
+        <span class="cov8" title="1">var result strings.Builder
+</span>
+        <span class="cov8" title="1">result.WriteString(strings.Repeat(border, borderLines))
+</span>
+        <span class="cov8" title="1">for y := 0; y &lt; code.Size; y += 2 </span>{
+                <span class="cov8" title="1">result.WriteString(strings.Repeat(bothLight, quietZone))
+</span>
+                <span class="cov8" title="1">for x := range code.Size </span>{
+                        <span class="cov8" title="1">currentDark := code.Black(x, y)
+                        nextDark := y+1 &lt; code.Size &amp;&amp; code.Black(x, y+1)
+</span>
+                        <span class="cov8" title="1">switch </span>{
+                        case currentDark &amp;&amp; nextDark:
+                                <span class="cov8" title="1">result.WriteString(bothDark)</span>
+                        case currentDark &amp;&amp; !nextDark:
+                                <span class="cov8" title="1">result.WriteString(lowerDark)</span>
+                        case !currentDark &amp;&amp; nextDark:
+                                <span class="cov8" title="1">result.WriteString(upperDark)</span>
+                        default:
+                                <span class="cov8" title="1">result.WriteString(bothLight)</span>
+                        }
+                }
+
+                <span class="cov8" title="1">result.WriteString(strings.Repeat(bothLight, quietZone) + "\n")</span>
+        }
+
+        <span class="cov8" title="1">result.WriteString(strings.Repeat(border, borderLines))
+</span>
+        <span class="cov8" title="1">_, err := io.WriteString(w, result.String())
+</span>
+        <span class="cov8" title="1">return err</span>
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package payment
 
 import (
         "bytes"
@@ -330,7 +544,7 @@ import (
 
         "github.com/boombuler/barcode"
         "github.com/boombuler/barcode/qr"
-        "github.com/mdp/qrterminal/v4"
+        "github.com/dolmen-go/kittyimg"
 )
 
 // ToString returns the content of the QR code as string
@@ -358,18 +572,20 @@ func (p *Payment) ToString() (string, error) {
         <span class="cov8" title="1">return strings.Join(fields, "\n"), nil</span>
 }
 
-// ToQRBytes returns an ASCII representation of the QR code
-// You can print this to the console, save to a file, etc.
-func (p *Payment) ToQRBytes() ([]byte, error) {
-        <span class="cov8" title="1">var result bytes.Buffer
-</span>
-        <span class="cov8" title="1">t, err := p.ToString()
+// ToQRKitty returns a kitty graphics protocol representation of the QR code
+// Use this when the terminal supports the kitty graphics protocol.
+func (p *Payment) ToQRKitty(qrSize int) ([]byte, error) {
+        <span class="cov8" title="1">pngData, err := p.ToQRPNG(qrSize)
         if err != nil </span>{
-                <span class="cov8" title="1">return nil, err
+                <span class="cov0" title="0">return nil, err
 </span>        }
 
-        <span class="cov8" title="1">qrterminal.GenerateHalfBlock(t, qrterminal.M, &amp;result)
+        <span class="cov8" title="1">var result bytes.Buffer
 </span>
+        <span class="cov8" title="1">if err := kittyimg.Transcode(&amp;result, bytes.NewReader(pngData)); err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
         <span class="cov8" title="1">return result.Bytes(), nil</span>
 }
 
@@ -402,7 +618,7 @@ func (p *Payment) ToQRPNG(qrSize int) ([]byte, error) {
 }
 </pre>
 		
-		<pre class="file" id="file4" style="display: none">package payment
+		<pre class="file" id="file6" style="display: none">package payment
 
 import (
         "fmt"
@@ -443,7 +659,7 @@ type Payment struct {
         // Only IBAN is allowed.
         IBANBeneficiary string
         // AT-04 Amount of the Credit Transfer in Euro [optional]
-        // Amount must be 0.01 or more and 999999999.99 or less
+        // Set to 0 to leave the amount empty so the payer can enter it
         EuroAmount float64
         // AT-44 Purpose of the Credit Transfer [optional]
         Purpose string
@@ -512,10 +728,14 @@ func (p *Payment) CharacterSetString() string {
 </span>}
 
 // EuroAmountString returns the set amount in financial format (eg. EUR12.34)
-// or an empty string if the amount is 0
+// or an empty string when the amount is 0
 func (p *Payment) EuroAmountString() string {
-        <span class="cov8" title="1">return fmt.Sprintf("EUR%.2f", p.EuroAmount)
-</span>}
+        <span class="cov8" title="1">if p.EuroAmount == 0 </span>{
+                <span class="cov8" title="1">return ""
+</span>        }
+
+        <span class="cov8" title="1">return fmt.Sprintf("EUR%.2f", p.EuroAmount)</span>
+}
 
 // RemittanceStructured returns the value for the structured remittance line
 func (p *Payment) RemittanceStructured() string {
@@ -546,7 +766,115 @@ func (p *Payment) BICBeneficiaryString() string {
 }
 </pre>
 		
-		<pre class="file" id="file5" style="display: none">package payment
+		<pre class="file" id="file7" style="display: none">package payment
+
+import (
+        "bytes"
+        "fmt"
+        "io"
+
+        "rsc.io/qr"
+)
+
+const (
+        sixelBlockSize = 6
+        sixelQuietZone = 4
+)
+
+// ToQRSixel returns a sixel representation of the QR code
+// Use this when the terminal supports sixel graphics.
+func (p *Payment) ToQRSixel() ([]byte, error) {
+        <span class="cov8" title="1">t, err := p.ToString()
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">code, err := qr.Encode(t, qr.M)
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">var result bytes.Buffer
+</span>
+        <span class="cov8" title="1">if err := writeSixel(&amp;result, code); err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov8" title="1">return result.Bytes(), nil</span>
+}
+
+func writeSixel(w io.Writer, code *qr.Code) error {
+        <span class="cov8" title="1">width := sixelBlockSize * (code.Size + 2*sixelQuietZone)
+        border := fmt.Appendf(nil, "#1!%d~-\n", width)
+</span>
+        <span class="cov8" title="1">if _, err := w.Write([]byte("\x1bPq\n#0;2;0;0;0#1;2;100;100;100\n")); err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+
+        <span class="cov8" title="1">for range sixelQuietZone </span>{
+                <span class="cov8" title="1">if _, err := w.Write(border); err != nil </span>{
+                        <span class="cov0" title="0">return err
+</span>                }
+        }
+
+        <span class="cov8" title="1">for y := range code.Size </span>{
+                <span class="cov8" title="1">if err := writeSixelRow(w, code, y); err != nil </span>{
+                        <span class="cov0" title="0">return err
+</span>                }
+        }
+
+        <span class="cov8" title="1">for range sixelQuietZone </span>{
+                <span class="cov8" title="1">if _, err := w.Write(border); err != nil </span>{
+                        <span class="cov0" title="0">return err
+</span>                }
+        }
+
+        <span class="cov8" title="1">_, err := w.Write([]byte("\x1b\\"))
+</span>
+        <span class="cov8" title="1">return err</span>
+}
+
+func writeSixelRow(w io.Writer, code *qr.Code, y int) error {
+        <span class="cov8" title="1">row := fmt.Appendf(nil, "#1!%d~", sixelBlockSize*sixelQuietZone)
+</span>
+        <span class="cov8" title="1">last := -1
+        repeat := 0
+</span>
+        <span class="cov8" title="1">flush := func() </span>{
+                <span class="cov8" title="1">if repeat == 0 </span>{
+                        <span class="cov8" title="1">return
+</span>                }
+
+                <span class="cov8" title="1">row = fmt.Appendf(row, "#%d!%d~", last, sixelBlockSize*repeat)
+                repeat = 0</span>
+        }
+
+        <span class="cov8" title="1">for x := range code.Size </span>{
+                <span class="cov8" title="1">color := 1
+                if code.Black(x, y) </span>{
+                        <span class="cov8" title="1">color = 0
+</span>                }
+
+                <span class="cov8" title="1">if color != last </span>{
+                        <span class="cov8" title="1">flush()
+</span>
+                        <span class="cov8" title="1">last = color
+</span>                }
+
+                <span class="cov8" title="1">repeat++</span>
+        }
+
+        <span class="cov8" title="1">flush()
+</span>
+        <span class="cov8" title="1">row = fmt.Appendf(row, "#1!%d~-\n", sixelBlockSize*sixelQuietZone)
+</span>
+        <span class="cov8" title="1">_, err := w.Write(row)
+</span>
+        <span class="cov8" title="1">return err</span>
+}
+</pre>
+		
+		<pre class="file" id="file8" style="display: none">package payment
 
 import (
         "errors"
@@ -607,7 +935,7 @@ func (p *Payment) validateFields() error {
                 <span class="cov8" title="1">return err
 </span>        }
 
-        <span class="cov8" title="1">if p.EuroAmount &lt; 0.01 || p.EuroAmount &gt; 999999999.99 </span>{
+        <span class="cov8" title="1">if p.EuroAmount != 0 &amp;&amp; (p.EuroAmount &lt; 0.01 || p.EuroAmount &gt; 999999999.99) </span>{
                 <span class="cov8" title="1">return ErrValidationEuroAmount
 </span>        }
 
